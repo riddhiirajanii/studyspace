@@ -4,7 +4,18 @@ import {api,formatDuration,prettyTime} from './lib/api';
 import {io,Socket} from 'socket.io-client';
 import {Area,AreaChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis,BarChart,Bar} from 'recharts';
 
-type User={id:string;name:string;username:string;email:string;avatarUrl?:string|null};type Session={id:string;subject?:string|null;status:string;startedAt:string;endedAt?:string|null;accumulatedSeconds:number;durationSeconds:number;notes?:string|null};type Room={id:string;name:string;subject?:string|null;code:string;participants:any[];owner:any};
+type User={id:string;name:string;username:string;email:string;avatarUrl?:string|null};
+type Session = {
+  id: string;
+  subject?: string | null;
+  status: string;
+  startedAt: string;
+  activeSince?: string | null;
+  endedAt?: string | null;
+  accumulatedSeconds: number;
+  durationSeconds: number;
+  notes?: string | null;
+};type Room={id:string;name:string;subject?:string|null;code:string;participants:any[];owner:any};
 const nav=[['Home',House],['Study',Timer],['Study rooms',Users],['Friends',UsersRound],['Analytics',BarChart3],['History',History],['Settings',Settings]] as const;
 function App(){
  const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[page,setPage]=useState('Home'),[mobileMenu,setMobileMenu]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
