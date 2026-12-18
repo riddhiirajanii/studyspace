@@ -17,6 +17,21 @@ type Session = {
   notes?: string | null;
 };type Room={id:string;name:string;subject?:string|null;code:string;participants:any[];owner:any};
 const nav=[['Home',House],['Study',Timer],['Study rooms',Users],['Friends',UsersRound],['Analytics',BarChart3],['History',History],['Settings',Settings]] as const;
+
+function getErrorMessage(error: any): string {
+  const data = error?.response?.data;
+  const message = data?.message ?? data?.error ?? error?.message;
+
+  if (typeof message === 'string' && message.trim()) return message;
+  if (message && typeof message === 'object') {
+    try { return JSON.stringify(message); } catch { /* use fallback below */ }
+  }
+  if (typeof data === 'string' && data.trim()) return data;
+  if (error?.code === 'ERR_NETWORK') {
+    return 'Cannot reach the server. Check your API URL and whether the backend is running.';
+  }
+  return 'Something went wrong. Please try again.';
+}
 function App(){
  const [user,setUser]=useState<User|null>(null),[loading,setLoading]=useState(true),[page,setPage]=useState('Home'),[mobileMenu,setMobileMenu]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [session,setSession]=useState<Session|null>(null),[sessions,setSessions]=useState<Session[]>([]),[elapsed,setElapsed]=useState(0),[subject,setSubject]=useState(''),[goal,setGoal]=useState('');
@@ -26,12 +41,12 @@ function App(){
  const [showStart,setShowStart]=useState(false),[showCreate,setShowCreate]=useState(false),[historySubject,setHistorySubject]=useState('ALL');
  const loadCore=async()=>{const [a,b,c,d,e,f,g]=await Promise.all([api.get('/sessions/active'),api.get('/sessions'),api.get('/analytics'),api.get('/friends'),api.get('/rooms'),api.get('/friend-requests'),api.get('/notifications')]);setSession(a.data.session);setElapsed(a.data.session?.durationSeconds||0);setSessions(b.data.sessions);setStats(c.data.stats);setChart(c.data.chart);setHeatmap(c.data.heatmap||[]);setFriends(d.data.friends);setRooms(e.data.rooms);setRequests(f.data.requests);setNotifications(g.data.notifications);};
  useEffect(()=>{api.get('/auth/me').then(r=>{setUser(r.data.user);return loadCore();}).catch(()=>{}).finally(()=>setLoading(false));},[]);
- useEffect(()=>{if(user&&pendingInvite){api.post('/rooms/join',{code:pendingInvite}).then(r=>{setActiveRoom(r.data.room);setPage('Study rooms');setPendingInvite(null);window.history.replaceState({},'', '/');}).catch((e:any)=>{setError(e.message);setPendingInvite(null);window.history.replaceState({},'', '/');});}},[user,pendingInvite]);
+ useEffect(()=>{if(user&&pendingInvite){api.post('/rooms/join',{code:pendingInvite}).then(r=>{setActiveRoom(r.data.room);setPage('Study rooms');setPendingInvite(null);window.history.replaceState({},'', '/');}).catch((e:any)=>{setError(getErrorMessage(e));setPendingInvite(null);window.history.replaceState({},'', '/');});}},[user,pendingInvite]);
  useEffect(()=>{if(!session)return;const tick=()=>{if(session.status==='ACTIVE'){const sec=session.accumulatedSeconds+Math.max(0,Math.floor((Date.now()-new Date(session.activeSince||session.startedAt).getTime())/1000));setElapsed(sec);}else setElapsed(session.accumulatedSeconds);};tick();const id=window.setInterval(tick,1000);return()=>clearInterval(id);},[session]);
- useEffect(()=>{if(!user)return;const s=io(import.meta.env.VITE_SOCKET_URL||'window.location.origin',{withCredentials:true,transports:['websocket','polling']});s.on('connect_error',()=>{});s.on('notification:new',(n:any)=>setNotifications(v=>[n,...v]));setSocket(s);return()=>{s.disconnect();setSocket(null)};},[user]);
+ useEffect(()=>{if(!user)return;const s=io(import.meta.env.VITE_SOCKET_URL||window.location.origin,{withCredentials:true,transports:['websocket','polling']});s.on('connect_error',(err)=>{console.error('Socket connection failed:',err.message);});s.on('notification:new',(n:any)=>setNotifications(v=>[n,...v]));setSocket(s);return()=>{s.disconnect();setSocket(null)};},[user]);
  useEffect(()=>{if(activeRoom&&socket){const joinRoomSocket=()=>socket.emit('room:join',{roomId:activeRoom.id});socket.on('connect',joinRoomSocket);joinRoomSocket();const heartbeat=window.setInterval(()=>socket.emit('room:heartbeat',{roomId:activeRoom.id}),20000);socket.on('room:presence',(payload:any)=>setActiveRoom(r=>r?{...r,participants:payload.participants}:r));socket.on('room:study-status',(payload:any)=>setActiveRoom(r=>r?{...r,participants:r.participants.map((p:any)=>p.userId===payload.userId?{...p,status:payload.status,activeSession:payload.session}:p)}:r));return()=>{window.clearInterval(heartbeat);socket.off('connect',joinRoomSocket);socket.emit('room:leave',{roomId:activeRoom.id});socket.off('room:presence');socket.off('room:study-status');};}},[activeRoom?.id,socket]);
  const flash=(msg:string)=>{setNotice(msg);window.setTimeout(()=>setNotice(''),3200)};
- const run=async(fn:()=>Promise<any>,success?:string)=>{setError('');try{await fn();if(success)flash(success);}catch(e:any){setError(e.message||'Something went wrong.');}};
+ const run=async(fn:()=>Promise<any>,success?:string)=>{setError('');try{await fn();if(success)flash(success);}catch(e:any){console.error('StudySpace request failed:',e);setError(getErrorMessage(e));}};
  const login=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);await run(async()=>{const r=await api.post(`/auth/${authMode}`,auth);setUser(r.data.user);await loadCore();},'Welcome to your study space.');setBusy(false);};
  const logout=async()=>{await api.post('/auth/logout');setUser(null);setSession(null);setActiveRoom(null);setPage('Home');};
  const startSession=async()=>{await run(async()=>{const r=await api.post('/sessions/start',{subject:subject||undefined,goalMinutes:goal?Number(goal):undefined});setSession(r.data.session);setElapsed(0);setShowStart(false);await loadCore();},'Your focus session has started.');};
