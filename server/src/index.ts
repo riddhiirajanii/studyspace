@@ -15,12 +15,31 @@ import { prisma } from './lib/prisma.js';
 import { setRealtimeServer } from './lib/realtime.js';
 import { notFound,errorHandler } from './middleware/errors.js';
 import { validationError } from './middleware/validate.js';
+import path from 'node:path';
 
 const app=express();const server=http.createServer(app);const origin=process.env.CLIENT_ORIGIN||'http://localhost:5173';
 app.use(helmet());app.use(cors({origin,credentials:true}));app.use(express.json({limit:'32kb'}));app.use(cookieParser());
 app.get('/health',(_req,res)=>res.json({ok:true,service:'studyspace-api'}));
 app.use('/api/auth',rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:true,legacyHeaders:false}),authRoutes);
 app.use('/api/sessions',sessionRoutes);app.use('/api/rooms',roomRoutes);app.use('/api',socialRoutes);app.use(validationError);app.use(notFound);app.use(errorHandler);
+if (process.env.NODE_ENV === 'production') {
+  const clientDist = path.resolve(process.cwd(), '../client/dist');
+
+  app.use(express.static(clientDist));
+
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) {
+      return next();
+    }
+
+    res.sendFile(
+      path.join(clientDist, 'index.html'),
+      (err) => {
+        if (err) next(err);
+      }
+    );
+  });
+}
 const io=new Server(server,{cors:{origin,credentials:true}});
 setRealtimeServer(io);
 io.use((socket,next)=>{try{const raw=socket.handshake.headers.cookie||'';const token=raw.split(';').map(s=>s.trim()).find(s=>s.startsWith('studyspace_token='))?.split('=').slice(1).join('=');if(!token) return next(new Error('Unauthorized'));const payload=jwt.verify(decodeURIComponent(token),process.env.JWT_SECRET!) as jwt.JwtPayload;if(!payload.sub)return next(new Error('Unauthorized'));socket.data.userId=payload.sub;next();}catch{return next(new Error('Unauthorized'));}});
