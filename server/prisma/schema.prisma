@@ -1,0 +1,140 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SessionStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  INTERRUPTED
+}
+enum RoomVisibility {
+  PUBLIC
+  PRIVATE
+}
+enum ParticipantStatus {
+  STUDYING
+  PAUSED
+  AWAY
+}
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+enum NotificationType {
+  FRIEND_REQUEST
+  FRIEND_ACCEPTED
+  ROOM_INVITE
+}
+
+model User {
+  id                  String             @id @default(cuid())
+  name                String
+  username            String             @unique
+  email               String             @unique
+  passwordHash        String
+  avatarUrl           String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  sessions            StudySession[]
+  ownedRooms          StudyRoom[]        @relation("RoomOwner")
+  memberships         RoomParticipant[]
+  sentFriendships     Friendship[]       @relation("FriendshipSender")
+  receivedFriendships Friendship[]       @relation("FriendshipReceiver")
+  notifications       Notification[]
+  settings            UserSettings?
+}
+
+model StudySession {
+  id                 String        @id @default(cuid())
+  userId             String
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subject            String?
+  goalMinutes        Int?
+  notes              String?
+  status             SessionStatus @default(ACTIVE)
+  startedAt          DateTime      @default(now())
+  activeSince        DateTime?     @default(now())
+  endedAt            DateTime?
+  pausedAt           DateTime?
+  accumulatedSeconds Int           @default(0)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([userId, startedAt])
+  @@index([userId, status])
+}
+
+model StudyRoom {
+  id           String            @id @default(cuid())
+  name         String
+  subject      String?
+  code         String            @unique
+  visibility   RoomVisibility    @default(PRIVATE)
+  isOpen       Boolean           @default(true)
+  ownerId      String
+  owner        User              @relation("RoomOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt    DateTime          @default(now())
+  participants RoomParticipant[]
+
+  @@index([ownerId, isOpen])
+}
+
+model RoomParticipant {
+  id         String            @id @default(cuid())
+  roomId     String
+  userId     String
+  room       StudyRoom         @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status     ParticipantStatus @default(AWAY)
+  joinedAt   DateTime          @default(now())
+  leftAt     DateTime?
+  lastSeenAt DateTime          @default(now())
+
+  @@unique([roomId, userId])
+  @@index([roomId, leftAt])
+}
+
+model Friendship {
+  id         String           @id @default(cuid())
+  senderId   String
+  receiverId String
+  sender     User             @relation("FriendshipSender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User             @relation("FriendshipReceiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  status     FriendshipStatus @default(PENDING)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([senderId, receiverId])
+  @@index([receiverId, status])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+model UserSettings {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  weeklyGoalMinutes  Int      @default(600)
+  showStudyStats     Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
