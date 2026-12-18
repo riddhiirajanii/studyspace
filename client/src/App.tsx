@@ -4,7 +4,7 @@ import {api,formatDuration,prettyTime} from './lib/api';
 import {io,Socket} from 'socket.io-client';
 import {Area,AreaChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis,BarChart,Bar} from 'recharts';
 
-type User={id:string;name:string;username:string;email:string;avatarUrl?:string|null};
+type User={id:string;name:string;username:string;studyStatus?: 'STUDYING' | 'PAUSED' | 'AVAILABLE';email:string;avatarUrl?:string|null};
 type Session = {
   id: string;
   subject?: string | null;
